@@ -68,6 +68,7 @@ spec:
         - host: personoversikt-unleash-api.nav.cloud.nais.io
         - host: pensjon-pen.prod-fss-pub.nais.io
         - host: fpsak.prod-fss-pub.nais.io
+        - host: syfooversiktsrv.intern.nav.no
       rules:
         - application: modia-soknadsstatus-api
         - application: sf-henvendelse-api-proxy
@@ -157,6 +158,10 @@ spec:
       value: "http://veilarboppfolging.poao/veilarboppfolging/api"
     - name: VEILARBOPPFOLGINGAPI_SCOPE
       value: "prod-gcp:poao:veilarboppfolging"
+    - name: SYFO_URL
+      value: "https://syfooversiktsrv.intern.nav.no/api"
+    - name: SYFO_SCOPE
+      value: "prod-gcp:teamsykefravr:syfooversiktsrv"
     - name: VEILARBVEDTAKSTOTTEAPI_URL
       value: "http://veilarbvedtaksstotte.obo/veilarbvedtaksstotte"
     - name: VEILARBVEDTAKSTOTTEAPI_SCOPE
