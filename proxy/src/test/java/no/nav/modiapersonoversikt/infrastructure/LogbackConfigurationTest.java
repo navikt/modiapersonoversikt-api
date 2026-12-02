@@ -17,6 +17,8 @@ import ch.qos.logback.core.status.Status;
 import no.nav.common.log.MaskingAppender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Marker;
 import org.slf4j.helpers.BasicMarkerFactory;
 
@@ -46,19 +48,28 @@ class LogbackConfigurationTest {
         }
     }
 
-    @Test
-    void auditLoggerIsIsolatedFromStdoutAndTeamLogs() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void auditLoggerIsIsolatedFromStdoutAndTeamLogs(boolean withTeamLogsMarker) throws Exception {
         configureProductionLogback();
+
+        log(context.getLogger("no.nav.modiapersonoversikt.infrastructure.RegularLogger"),
+                Level.INFO, null, "regularCanary");
+        log(context.getLogger("TeamLog"), Level.INFO, null, "teamCanary");
 
         Logger auditLogger = context.getLogger("AuditLogger");
         assertFalse(auditLogger.isAdditive());
-        log(auditLogger, Level.INFO, null, "auditCanary");
+        Marker marker = withTeamLogsMarker ? new BasicMarkerFactory().getMarker("TEAM_LOGS") : null;
+        log(auditLogger, Level.INFO, marker, "auditInfoCanary");
+        log(auditLogger, Level.WARN, marker, "auditWarnCanary");
+        log(auditLogger, Level.ERROR, marker, "auditErrorCanary");
 
-        assertEquals(List.of("auditCanary"), messages(listAppender("AuditLogger")));
-        assertTrue(messages(listAppender("team-logs")).isEmpty());
+        assertEquals(List.of("auditInfoCanary", "auditWarnCanary", "auditErrorCanary"),
+                messages(listAppender("AuditLogger")));
+        assertEquals(List.of("teamCanary"), messages(listAppender("team-logs")));
         ListAppender<ILoggingEvent> stdoutSink = listAppender("consoleAppender");
         stdoutAppender().stop();
-        assertTrue(messages(stdoutSink).isEmpty());
+        assertEquals(List.of("regularCanary"), messages(stdoutSink));
     }
 
     @Test
@@ -95,6 +106,7 @@ class LogbackConfigurationTest {
         assertTrue(teamMessages.contains("commonCxfErrorCanary"));
         assertFalse(teamMessages.contains("regularCanary"));
         assertFalse(teamMessages.contains("markerCanary"));
+        assertTrue(messages(listAppender("AuditLogger")).isEmpty());
 
         ILoggingEvent directCxfEvent = teamSink.list.stream()
                 .filter(event -> event.getFormattedMessage().equals("cxfInfoCanary"))
@@ -130,8 +142,6 @@ class LogbackConfigurationTest {
     private void configureProductionLogback() throws Exception {
         String entryPoint = Files.readString(Path.of("src/main/resources/logback.xml"));
         assertTrue(entryPoint.contains("<include resource=\"logback-stdout-fixed.xml\"/>"));
-        String auditResource = "no/nav/common/audit_log/logback-naudit.xml";
-        assertTrue(entryPoint.contains("<include resource=\"" + auditResource + "\"/>"));
 
         String productionConfig;
         try (InputStream input =
@@ -146,17 +156,9 @@ class LogbackConfigurationTest {
                 "");
         productionConfig = replaceSink(productionConfig, "consoleAppender");
         productionConfig = replaceSink(productionConfig, "team-logs");
+        productionConfig = replaceSink(productionConfig, "AuditLogger");
         productionConfig = replaceOnce(productionConfig, "<included>", "<configuration>");
         productionConfig = replaceOnce(productionConfig, "</included>", "</configuration>");
-        try (InputStream input = getClass().getClassLoader().getResourceAsStream(auditResource)) {
-            assertNotNull(input, "Audit configuration must be packaged with the application");
-            String auditConfig = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-            auditConfig = replaceSink(auditConfig, "AuditLogger")
-                    .replaceFirst("<\\?xml[^>]*\\?>", "")
-                    .replaceFirst("<included\\b[^>]*>", "")
-                    .replace("</included>", "");
-            productionConfig = replaceOnce(productionConfig, "</configuration>", auditConfig + "</configuration>");
-        }
 
         context = new LoggerContext();
         JoranConfigurator configurator = new JoranConfigurator();
@@ -168,10 +170,12 @@ class LogbackConfigurationTest {
 
         assertInstanceOf(ListAppender.class, listAppender("consoleAppender"));
         assertInstanceOf(ListAppender.class, listAppender("team-logs"));
+        assertInstanceOf(ListAppender.class, listAppender("AuditLogger"));
         assertInstanceOf(MaskingAppender.class, stdoutAppender());
         assertTrue(stdoutAppender().isStarted());
         assertTrue(listAppender("consoleAppender").isStarted());
         assertTrue(listAppender("team-logs").isStarted());
+        assertTrue(listAppender("AuditLogger").isStarted());
     }
 
     private AsyncAppenderBase<ILoggingEvent> stdoutAppender() {

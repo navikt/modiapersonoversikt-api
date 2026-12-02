@@ -26,6 +26,15 @@
         </encoder>
     </appender>
 
+    <!-- Sporbarhetslog -->
+    <appender name="AuditLogger" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
+        <destination>audit.nais:6514</destination>
+        <writeBufferSize>128000</writeBufferSize>
+        <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
+            <pattern>${HOSTNAME} ${NAIS_APP_NAME}: %msg%n</pattern>
+        </encoder>
+    </appender>
+
     <!-- Prometheus metrikker for antall ganger logget per nivå -->
     <appender name="metrics" class="io.prometheus.client.logback.InstrumentedAppender"/>
 
@@ -40,6 +49,11 @@
     <!-- Navnet "TeamLog" skal samsvare med teamlog-loggeren i modiacommonutils -->
     <logger name="TeamLog" level="INFO" additivity="false">
         <appender-ref ref="team-logs"/>
+    </logger>
+
+    <!-- Navnet på samsvare med loggeren i koden.  -->
+    <logger name="AuditLogger" level="INFO" additivity="false">
+        <appender-ref ref="AuditLogger" />
     </logger>
 
     <root level="INFO">
