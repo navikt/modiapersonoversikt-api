@@ -1,9 +1,11 @@
 package no.nav.modiapersonoversikt.infrastructure.naudit
 
+import no.nav.modiapersonoversikt.infrastructure.getCallId
 import org.slf4j.LoggerFactory
 import java.time.Instant
 
 private val auditLogg = LoggerFactory.getLogger("AuditLogger")
+private val log = LoggerFactory.getLogger(ArchSightCEFLogger::class.java)
 
 enum class CEFSeverity {
     INFO,
@@ -14,11 +16,15 @@ fun escapeHeader(value: String): String =
     value
         .replace("\\", "\\\\")
         .replace("|", "\\|")
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
 
 fun escapeAttribute(value: String): String =
     value
         .replace("\\", "\\\\")
         .replace("=", "\\=")
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
 
 data class CEFLoggerConfig(
     val cefVersion: String = "0",
@@ -37,6 +43,7 @@ data class CEFEvent(
     val identifiers: Array<out Pair<AuditIdentifier, String?>>,
     val severity: CEFSeverity = CEFSeverity.INFO,
     val time: Long = Instant.now().toEpochMilli(),
+    val callId: String = getCallId(),
 )
 
 enum class CEFAttributeName(
@@ -45,7 +52,9 @@ enum class CEFAttributeName(
     TIME("end"),
     ACTION("act"),
     SUBJECT("suid"),
-    RESOURCE("sproc"),
+    RESOURCE("requestContext"),
+    CORRELATION_ID("sproc"),
+    MESSAGE("msg"),
     RESOURCE_OWNER("duid"),
     STR1("flexString1"),
     STR1_LABEL("flexString1Label"),
@@ -53,8 +62,6 @@ enum class CEFAttributeName(
     STR2_LABEL("flexString2Label"),
     STR3("cs3"),
     STR3_LABEL("cs3Label"),
-    STR4("cs4"),
-    STR4_LABEL("cs4Label"),
     STR5("cs5"),
     STR5_LABEL("cs5Label"),
     STR6("cs6"),
@@ -62,9 +69,11 @@ enum class CEFAttributeName(
     ;
 
     companion object {
-        fun getStringKey(id: Int): CEFAttributeName = valueOf("STR$id")
+        private val availableSlots = listOf(1, 2, 3, 5, 6)
 
-        fun getStringLabelKey(id: Int): CEFAttributeName = valueOf("STR${id}_LABEL")
+        fun getStringKey(id: Int): CEFAttributeName = valueOf("STR${availableSlots[id - 1]}")
+
+        fun getStringLabelKey(id: Int): CEFAttributeName = valueOf("STR${availableSlots[id - 1]}_LABEL")
     }
 }
 
@@ -136,11 +145,18 @@ class ArchSightCEFLogger(
         if (!config.filter(event)) {
             return null
         }
+        val personId = event.identifiers.singleOrNull { it.first == AuditIdentifier.FNR }?.second
+        if (event.subject.isBlank() || event.subject == "-" || personId.isNullOrBlank() || personId == "-") {
+            log.error("Access audit event is missing an employee or person identifier; resource={}", event.resource.resource)
+            return null
+        }
         val attributes = CEFAttributes()
         attributes.add(CEFAttributeName.TIME, event.time.toString())
         attributes.add(CEFAttributeName.ACTION, event.action.name)
         attributes.add(CEFAttributeName.SUBJECT, event.subject)
         attributes.add(CEFAttributeName.RESOURCE, event.resource.resource)
+        attributes.add(CEFAttributeName.CORRELATION_ID, event.callId)
+        attributes.add(CEFAttributeName.MESSAGE, "Oppslag i Modia personoversikt")
         event.identifiers.forEach { attributes.addStringValue(it.first, it.second ?: "-") }
 
         val extension =

@@ -20,6 +20,10 @@
         <!-- NAV Common -->
         <dependency>
             <groupId>no.nav.common</groupId>
+            <artifactId>audit-log</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>no.nav.common</groupId>
             <artifactId>nais</artifactId>
         </dependency>
         <dependency>

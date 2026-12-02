@@ -150,8 +150,7 @@ class OppfolgingController
         @PostMapping("/oppslag-arbeidssoekerregisteret")
         fun hentOppslagArbeidssoekerregisteret(
             @RequestBody fnrRequest: FnrRequest,
-        ): OppslagArbeidssoekerregisteret? {
-            var result: OppslagArbeidssoekerregisteret? = null
+        ): OppslagArbeidssoekerregisteret? =
             tilgangskontroll
                 .check(Policies.tilgangTilBruker(Fnr(fnrRequest.fnr)))
                 .get(
@@ -161,10 +160,8 @@ class OppfolgingController
                         AuditIdentifier.FNR to fnrRequest.fnr,
                     ),
                 ) {
-                    result = arbeidssoekerregisteretService.hentOppslag(fnrRequest.fnr)
+                    arbeidssoekerregisteretService.hentOppslag(fnrRequest.fnr)
                 }
-            return result
-        }
 
         private fun hentYtelser(ytelser: List<Ytelse>?): List<YtelseDTO> {
             if (ytelser == null) return emptyList()

@@ -47,6 +47,21 @@ class LogbackConfigurationTest {
     }
 
     @Test
+    void auditLoggerIsIsolatedFromStdoutAndTeamLogs() throws Exception {
+        configureProductionLogback();
+
+        Logger auditLogger = context.getLogger("AuditLogger");
+        assertFalse(auditLogger.isAdditive());
+        log(auditLogger, Level.INFO, null, "auditCanary");
+
+        assertEquals(List.of("auditCanary"), messages(listAppender("AuditLogger")));
+        assertTrue(messages(listAppender("team-logs")).isEmpty());
+        ListAppender<ILoggingEvent> stdoutSink = listAppender("consoleAppender");
+        stdoutAppender().stop();
+        assertTrue(messages(stdoutSink).isEmpty());
+    }
+
+    @Test
     void productionFiltersAndLoggerHierarchySeparateStdoutFromTeamLogs() throws Exception {
         configureProductionLogback();
 
@@ -115,6 +130,8 @@ class LogbackConfigurationTest {
     private void configureProductionLogback() throws Exception {
         String entryPoint = Files.readString(Path.of("src/main/resources/logback.xml"));
         assertTrue(entryPoint.contains("<include resource=\"logback-stdout-fixed.xml\"/>"));
+        String auditResource = "no/nav/common/audit_log/logback-naudit.xml";
+        assertTrue(entryPoint.contains("<include resource=\"" + auditResource + "\"/>"));
 
         String productionConfig;
         try (InputStream input =
@@ -131,6 +148,15 @@ class LogbackConfigurationTest {
         productionConfig = replaceSink(productionConfig, "team-logs");
         productionConfig = replaceOnce(productionConfig, "<included>", "<configuration>");
         productionConfig = replaceOnce(productionConfig, "</included>", "</configuration>");
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(auditResource)) {
+            assertNotNull(input, "Audit configuration must be packaged with the application");
+            String auditConfig = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            auditConfig = replaceSink(auditConfig, "AuditLogger")
+                    .replaceFirst("<\\?xml[^>]*\\?>", "")
+                    .replaceFirst("<included\\b[^>]*>", "")
+                    .replace("</included>", "");
+            productionConfig = replaceOnce(productionConfig, "</configuration>", auditConfig + "</configuration>");
+        }
 
         context = new LoggerContext();
         JoranConfigurator configurator = new JoranConfigurator();
@@ -158,7 +184,7 @@ class LogbackConfigurationTest {
         Appender<ILoggingEvent> appender =
                 name.equals("consoleAppender")
                         ? ((AppenderAttachable<ILoggingEvent>) stdoutAppender()).getAppender(name)
-                        : context.getLogger("TeamLog").getAppender(name);
+                        : context.getLogger(name.equals("AuditLogger") ? "AuditLogger" : "TeamLog").getAppender(name);
         return (ListAppender<ILoggingEvent>) appender;
     }
 
