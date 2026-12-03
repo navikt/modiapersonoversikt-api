@@ -2,6 +2,10 @@ package no.nav.modiapersonoversikt.rest.oppfolging
 
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import no.nav.common.types.identer.Fnr
 import no.nav.modiapersonoversikt.arena.oppfolgingskontrakt.SYFOPunkt
 import no.nav.modiapersonoversikt.arena.ytelseskontrakt.Dagpengeytelse
@@ -11,6 +15,9 @@ import no.nav.modiapersonoversikt.commondomain.Veileder
 import no.nav.modiapersonoversikt.consumer.arbeidssoekerregisteret.ArbeidssoekerregisteretService
 import no.nav.modiapersonoversikt.consumer.arbeidssoekerregisteret.OppslagArbeidssoekerregisteret
 import no.nav.modiapersonoversikt.consumer.arenainfotrygdproxy.ArenaInfotrygdApi
+import no.nav.modiapersonoversikt.consumer.syfo.SyfoService
+import no.nav.modiapersonoversikt.consumer.syfo.SyfoVeileder
+import no.nav.modiapersonoversikt.consumer.syfo.SyfoVeilederStatus
 import no.nav.modiapersonoversikt.consumer.veilarboppfolging.ArbeidsrettetOppfolging
 import no.nav.modiapersonoversikt.consumer.veilarboppfolging.Gjeldende14aVedtakResponse
 import no.nav.modiapersonoversikt.consumer.veilarboppfolging.VeilarbvedtaksstotteService
@@ -22,7 +29,10 @@ import no.nav.modiapersonoversikt.infrastructure.tilgangskontroll.Tilgangskontro
 import no.nav.modiapersonoversikt.rest.DATOFORMAT
 import no.nav.modiapersonoversikt.rest.common.FnrRequest
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.HttpStatus
+import org.springframework.http.ProblemDetail
 import org.springframework.web.bind.annotation.*
+import org.springframework.web.server.ResponseStatusException
 
 @RestController
 @RequestMapping("/rest/oppfolging")
@@ -34,6 +44,7 @@ class OppfolgingController
         private val service: ArbeidsrettetOppfolging.Service,
         private val tilgangskontroll: Tilgangskontroll,
         private val arbeidssoekerregisteretService: ArbeidssoekerregisteretService,
+        private val syfoService: SyfoService,
     ) {
         @PostMapping
         fun hent(
@@ -109,6 +120,10 @@ class OppfolgingController
                 }
 
         @PostMapping("/sykefravaeroppfolging")
+        @Operation(
+            summary = "Hent sykefraværsoppfølging og dagens syfo-veileder",
+            description = "Arena-punkter følger valgt periode. Dagens syfo-veileder hentes uavhengig av perioden, med egen oppslagsstatus.",
+        )
         fun hentSykefravaerOppfolging(
             @RequestBody fnrRequest: FnrRequest,
             @RequestParam("startDato") start: String?,
@@ -126,8 +141,53 @@ class OppfolgingController
                     val response = arenaInfotrygdApi.hentOppfolgingskontrakter(fnrRequest.fnr, start, slutt)
                     SykefravaerOppfolgingDTO(
                         sykefravaersoppfolging = hentSyfoPunkt(response.syfoPunkter),
+                        syfoVeileder = syfoService.hentVeileder(Fnr(fnrRequest.fnr)),
                     )
                 }
+
+        @PostMapping("/sykefravaeroppfolging/veileder")
+        @Operation(
+            summary = "Hent dagens veileder for sykefraværsoppfølging",
+            responses = [
+                ApiResponse(
+                    responseCode = "200",
+                    description = "Veileder funnet eller ikke tildelt",
+                    content = [Content(mediaType = "application/json", schema = Schema(implementation = SyfoVeileder::class))],
+                ),
+                ApiResponse(
+                    responseCode = "403",
+                    description = "Ikke tilgang til syfo-veileder",
+                    content = [Content(mediaType = "application/problem+json", schema = Schema(implementation = ProblemDetail::class))],
+                ),
+                ApiResponse(
+                    responseCode = "502",
+                    description = "Oppslag hos Syfo eller Nom feilet",
+                    content = [Content(mediaType = "application/problem+json", schema = Schema(implementation = ProblemDetail::class))],
+                ),
+            ],
+        )
+        fun hentSyfoVeileder(
+            @RequestBody fnrRequest: FnrRequest,
+        ): SyfoVeileder =
+            tilgangskontroll
+                .check(Policies.tilgangTilBruker(Fnr(fnrRequest.fnr)))
+                .get(
+                    Audit.describe(
+                        Audit.Action.READ,
+                        AuditResources.Person.sykefravaerOppfolging,
+                        AuditIdentifier.FNR to fnrRequest.fnr,
+                    ),
+                ) {
+                    val veileder = syfoService.hentVeileder(Fnr(fnrRequest.fnr))
+                    when (veileder.status) {
+                        SyfoVeilederStatus.FUNNET, SyfoVeilederStatus.IKKE_TILDELT -> veileder
+                        SyfoVeilederStatus.MANGLER_TILGANG -> throw SyfoVeilederHttpException(HttpStatus.FORBIDDEN)
+                        SyfoVeilederStatus.FEIL -> throw SyfoVeilederHttpException(HttpStatus.BAD_GATEWAY)
+                    }
+                }
+
+        @ExceptionHandler(SyfoVeilederHttpException::class)
+        fun syfoVeilederFeil(exception: SyfoVeilederHttpException): ProblemDetail = exception.body
 
         @PostMapping("/arbeidsoppfolging")
         fun hentArbeidsOppfolging(
@@ -290,7 +350,16 @@ data class OppfolgingYtelseVedtakDTO(
 
 data class SykefravaerOppfolgingDTO(
     val sykefravaersoppfolging: List<SyfoPunktDTO>? = listOf(),
+    @field:Schema(description = "Dagens tildelte veileder, uavhengig av Arena-perioden. Feil og tilgangsavslag oppgis i status.")
+    val syfoVeileder: SyfoVeileder,
 )
+
+class SyfoVeilederHttpException(
+    status: HttpStatus,
+) : ResponseStatusException(
+        status,
+        if (status == HttpStatus.FORBIDDEN) "Ikke tilgang til syfo-veileder" else "Kunne ikke hente syfo-veileder",
+    )
 
 data class UtvidetOppfolgingDTO(
     val oppfolging: OppfolgingDTO?,
