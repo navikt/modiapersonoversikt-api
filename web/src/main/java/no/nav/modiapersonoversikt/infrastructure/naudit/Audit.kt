@@ -27,6 +27,9 @@ private val accessLogResources =
         AuditResources.Person.Dagpenger,
         AuditResources.Person.Utbetalinger,
         AuditResources.Person.Varsler,
+        AuditResources.Person.YtelserOgKontrakter,
+        AuditResources.Person.GsakSaker,
+        AuditResources.Person.Oppfolging,
     )
 
 val cefLogger =

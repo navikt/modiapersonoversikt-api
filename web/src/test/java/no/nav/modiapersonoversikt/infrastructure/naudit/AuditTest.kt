@@ -73,7 +73,6 @@ class AuditTest {
                 AuditResources.Person.EnhetTrace,
                 AuditResources.Personsok.Resultat,
                 AuditResources.Saksbehandler.Enheter,
-                AuditResources.Person.Oppfolging,
             ).forEach { descriptor(it).log("test-data") }
             Audit
                 .describe(
