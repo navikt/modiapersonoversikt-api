@@ -3,6 +3,9 @@ package no.nav.modiapersonoversikt.service.azure
 import no.nav.common.utils.EnvironmentUtils
 
 object AdGruppeConfig {
+    val enkelttilgang: String
+        get() = EnvironmentUtils.getOptionalProperty("ENKELTTILGANG_GRUPPE_ID").orElse("")
+
     val modiaGenerellTilgang: String
         get() = EnvironmentUtils.getRequiredProperty("MODIA_GENERELL_TILGANG_ID")
 
@@ -30,5 +33,6 @@ object AdGruppeConfig {
                 strengtFortroligAdresse,
                 fortroligAdresse,
                 egneAnsatte,
-            )
+                enkelttilgang,
+            ).filter(String::isNotBlank)
 }

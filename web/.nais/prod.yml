@@ -115,6 +115,8 @@ spec:
           namespace: personoversikt
           cluster: prod-fss
   env:
+    - name: ENKELTTILGANG_GRUPPE_ID
+      value: "d64ba0c3-b193-486b-b506-87251212f112"
     - name: OTEL_INSTRUMENTATION_LETTUCE_ENABLED
       value: "false"
     - name: APP_ENVIRONMENT_NAME

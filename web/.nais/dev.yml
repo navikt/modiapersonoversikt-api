@@ -112,6 +112,8 @@ spec:
   envFrom:
     - secret: modiapersonoversikt-api-unleash-api-token
   env:
+    - name: ENKELTTILGANG_GRUPPE_ID
+      value: "445ea33e-6366-4688-84ed-92802acaf9c1"
     - name: OTEL_INSTRUMENTATION_LETTUCE_ENABLED
       value: "false"
     - name: APP_ENVIRONMENT_NAME
