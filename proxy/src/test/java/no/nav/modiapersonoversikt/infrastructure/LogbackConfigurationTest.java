@@ -17,6 +17,8 @@ import ch.qos.logback.core.status.Status;
 import no.nav.common.log.MaskingAppender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Marker;
 import org.slf4j.helpers.BasicMarkerFactory;
 
@@ -44,6 +46,30 @@ class LogbackConfigurationTest {
         if (context != null) {
             context.stop();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void auditLoggerIsIsolatedFromStdoutAndTeamLogs(boolean withTeamLogsMarker) throws Exception {
+        configureProductionLogback();
+
+        log(context.getLogger("no.nav.modiapersonoversikt.infrastructure.RegularLogger"),
+                Level.INFO, null, "regularCanary");
+        log(context.getLogger("TeamLog"), Level.INFO, null, "teamCanary");
+
+        Logger auditLogger = context.getLogger("AuditLogger");
+        assertFalse(auditLogger.isAdditive());
+        Marker marker = withTeamLogsMarker ? new BasicMarkerFactory().getMarker("TEAM_LOGS") : null;
+        log(auditLogger, Level.INFO, marker, "auditInfoCanary");
+        log(auditLogger, Level.WARN, marker, "auditWarnCanary");
+        log(auditLogger, Level.ERROR, marker, "auditErrorCanary");
+
+        assertEquals(List.of("auditInfoCanary", "auditWarnCanary", "auditErrorCanary"),
+                messages(listAppender("AuditLogger")));
+        assertEquals(List.of("teamCanary"), messages(listAppender("team-logs")));
+        ListAppender<ILoggingEvent> stdoutSink = listAppender("consoleAppender");
+        stdoutAppender().stop();
+        assertEquals(List.of("regularCanary"), messages(stdoutSink));
     }
 
     @Test
@@ -80,6 +106,7 @@ class LogbackConfigurationTest {
         assertTrue(teamMessages.contains("commonCxfErrorCanary"));
         assertFalse(teamMessages.contains("regularCanary"));
         assertFalse(teamMessages.contains("markerCanary"));
+        assertTrue(messages(listAppender("AuditLogger")).isEmpty());
 
         ILoggingEvent directCxfEvent = teamSink.list.stream()
                 .filter(event -> event.getFormattedMessage().equals("cxfInfoCanary"))
@@ -129,6 +156,7 @@ class LogbackConfigurationTest {
                 "");
         productionConfig = replaceSink(productionConfig, "consoleAppender");
         productionConfig = replaceSink(productionConfig, "team-logs");
+        productionConfig = replaceSink(productionConfig, "AuditLogger");
         productionConfig = replaceOnce(productionConfig, "<included>", "<configuration>");
         productionConfig = replaceOnce(productionConfig, "</included>", "</configuration>");
 
@@ -142,10 +170,12 @@ class LogbackConfigurationTest {
 
         assertInstanceOf(ListAppender.class, listAppender("consoleAppender"));
         assertInstanceOf(ListAppender.class, listAppender("team-logs"));
+        assertInstanceOf(ListAppender.class, listAppender("AuditLogger"));
         assertInstanceOf(MaskingAppender.class, stdoutAppender());
         assertTrue(stdoutAppender().isStarted());
         assertTrue(listAppender("consoleAppender").isStarted());
         assertTrue(listAppender("team-logs").isStarted());
+        assertTrue(listAppender("AuditLogger").isStarted());
     }
 
     private AsyncAppenderBase<ILoggingEvent> stdoutAppender() {
@@ -158,7 +188,7 @@ class LogbackConfigurationTest {
         Appender<ILoggingEvent> appender =
                 name.equals("consoleAppender")
                         ? ((AppenderAttachable<ILoggingEvent>) stdoutAppender()).getAppender(name)
-                        : context.getLogger("TeamLog").getAppender(name);
+                        : context.getLogger(name.equals("AuditLogger") ? "AuditLogger" : "TeamLog").getAppender(name);
         return (ListAppender<ILoggingEvent>) appender;
     }
 

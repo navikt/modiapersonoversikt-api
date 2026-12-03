@@ -12,9 +12,8 @@ val cefLogger =
         CEFLoggerConfig(
             applicationName = "modia",
             logName = "personoversikt",
-            filter = { (action: Audit.Action, resource: Audit.AuditResource) ->
-                action != Audit.Action.READ || resource == AuditResources.Person.Personalia
-            },
+            // Web logs the response delivered to the employee, not the proxy's internal lookups.
+            filter = { false },
         ),
     )
 
