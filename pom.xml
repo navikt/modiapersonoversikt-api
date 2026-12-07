@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0-RC2</version>
+        <version>4.2.0</version>
     </parent>
 
     <name>Dialogarena - modiabrukerdialog</name>
@@ -24,17 +24,17 @@
 
     <properties>
         <java.version>21</java.version>
-        <kotlin.version>2.4.21</kotlin.version>
+        <kotlin.version>2.5.0</kotlin.version>
         <serialization.version>1.13.0</serialization.version>
-        <mockk.version>1.14.12</mockk.version>
+        <mockk.version>1.14.13</mockk.version>
         <wiremock.version>3.13.2</wiremock.version>
         <wss4j.version>4.0.3</wss4j.version>
 
-        <common.version>4.2026.11.20_21.59-c0e8159bf802</common.version>
+        <common.version>4.2026.12.02_07.46-685e4d5ddb15</common.version>
         <modia-common-utils.version>1.2026.09.02-15.52-e0484649b92e</modia-common-utils.version>
         <tjenestespesifikasjoner.version>2633.1685ed5</tjenestespesifikasjoner.version>
         <org.jvnet.jaxb.version>4.0.16</org.jvnet.jaxb.version>
-        <graphql-kotlin.version>11.0.0</graphql-kotlin.version>
+        <graphql-kotlin.version>11.1.0</graphql-kotlin.version>
         <kotlin-coroutines.version>1.11.0</kotlin-coroutines.version>
 
     </properties>
