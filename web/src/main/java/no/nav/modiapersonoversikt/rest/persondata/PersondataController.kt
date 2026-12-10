@@ -55,7 +55,13 @@ class PersondataController(
     ): T =
         tilgangskontroll
             .check(Policies.tilgangTilBruker(Fnr(fnr)))
-            .get(Audit.describe(Audit.Action.READ, AuditResources.Person.Personalia)) {
+            .get(
+                Audit.describe(
+                    Audit.Action.READ,
+                    AuditResources.Person.Personalia,
+                    AuditIdentifier.FNR to fnr,
+                ),
+            ) {
                 oppslag(fnr)
             }
 }
