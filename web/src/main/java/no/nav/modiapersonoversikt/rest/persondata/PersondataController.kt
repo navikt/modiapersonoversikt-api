@@ -42,10 +42,20 @@ class PersondataController(
     @PostMapping("/identer")
     fun hentIdenter(
         @RequestBody fnrRequest: FnrRequest,
-    ): Identliste? = pdlOppslagService.hentIdenter(fnrRequest.fnr)
+    ): Identliste? = medTilgangTilIdentoppslag(fnrRequest.fnr, pdlOppslagService::hentIdenter)
 
     @PostMapping("/aktorid")
     fun hentAktorId(
         @RequestBody fnrRequest: FnrRequest,
-    ): String? = pdlOppslagService.hentAktorId(fnrRequest.fnr)
+    ): String? = medTilgangTilIdentoppslag(fnrRequest.fnr, pdlOppslagService::hentAktorId)
+
+    private fun <T> medTilgangTilIdentoppslag(
+        fnr: String,
+        oppslag: (String) -> T,
+    ): T =
+        tilgangskontroll
+            .check(Policies.tilgangTilBruker(Fnr(fnr)))
+            .get(Audit.describe(Audit.Action.READ, AuditResources.Person.Personalia)) {
+                oppslag(fnr)
+            }
 }
