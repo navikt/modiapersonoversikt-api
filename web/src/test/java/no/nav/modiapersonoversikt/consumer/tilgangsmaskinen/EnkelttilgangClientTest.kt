@@ -68,6 +68,18 @@ class EnkelttilgangClientTest {
     }
 
     @Test
+    fun `503 med umiddelbar retry sender opprettelse bare en gang`() {
+        wiremock.stubFor(
+            post(urlEqualTo("/api/v1/overstyr")).willReturn(
+                aResponse().withStatus(503).withHeader("Retry-After", "0"),
+            ),
+        )
+
+        assertThat(opprett().status).isEqualTo("ukjent")
+        wiremock.verify(1, postRequestedFor(urlEqualTo("/api/v1/overstyr")))
+    }
+
+    @Test
     fun `feltfeil og bekreftet avvisning skilles fra ukjent resultat`() {
         wiremock.stubFor(
             post(urlEqualTo("/api/v1/overstyr")).willReturn(
