@@ -64,6 +64,15 @@
             <artifactId>token-client</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.cxf</groupId>
+            <artifactId>cxf-rt-transports-http</artifactId>
+            <version>4.2.4</version>
+        </dependency>
 
         <!-- Spring -->
         <dependency>
