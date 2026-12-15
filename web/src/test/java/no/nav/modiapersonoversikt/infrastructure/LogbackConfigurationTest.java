@@ -8,6 +8,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.LoggingEvent;
 import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.AsyncAppenderBase;
+import ch.qos.logback.core.encoder.Encoder;
 import ch.qos.logback.core.filter.Filter;
 import ch.qos.logback.core.read.ListAppender;
 import ch.qos.logback.core.spi.AppenderAttachable;
@@ -25,6 +26,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -103,7 +105,39 @@ class LogbackConfigurationTest {
         assertFalse(stdoutMessages.contains("teamCanary"));
     }
 
+    @Test
+    void pilotIsOffByDefault() throws Exception {
+        configureProductionLogback(false);
+        assertFalse(context.getLogger("OppslagsloggPilot").isInfoEnabled());
+    }
+
+    @Test
+    void pilotHasAnIsolatedTeamLogsSink() throws Exception {
+        configureProductionLogback(true);
+
+        Logger pilot = context.getLogger("OppslagsloggPilot");
+        assertFalse(pilot.isAdditive());
+        log(pilot, Level.INFO, null, "pilotCanary", Map.of("trace_id", "traceCanary", "callId", "callCanary"));
+
+        PilotTestAppender pilotSink = assertInstanceOf(
+                PilotTestAppender.class, listAppender("oppslagslogg-pilot-team-logs"));
+        assertEquals(List.of("pilotCanary"), messages(pilotSink));
+        String encoded = pilotSink.encodedFirstEvent();
+        assertTrue(encoded.contains("\"logtype\":\"oppslagslogg-pilot\""));
+        assertFalse(encoded.contains("traceCanary"));
+        assertFalse(encoded.contains("callCanary"));
+        assertTrue(messages(listAppender("team-logs")).isEmpty());
+        assertTrue(messages(listAppender("AuditLogger")).isEmpty());
+        ListAppender<ILoggingEvent> stdoutSink = listAppender("consoleAppender");
+        stdoutAppender().stop();
+        assertTrue(messages(stdoutSink).isEmpty());
+    }
+
     private void configureProductionLogback() throws Exception {
+        configureProductionLogback(false);
+    }
+
+    private void configureProductionLogback(boolean pilotEnabled) throws Exception {
         String entryPoint = Files.readString(Path.of("src/main/resources/logback.xml"));
         assertTrue(entryPoint.contains("<include resource=\"logback-stdout-fixed.xml\"/>"));
 
@@ -121,6 +155,11 @@ class LogbackConfigurationTest {
         productionConfig = replaceSink(productionConfig, "consoleAppender");
         productionConfig = replaceSink(productionConfig, "team-logs");
         productionConfig = replaceSink(productionConfig, "AuditLogger");
+        productionConfig = replaceOnce(
+                productionConfig,
+                "<appender name=\"oppslagslogg-pilot-team-logs\" class=\"net.logstash.logback.appender.LogstashTcpSocketAppender\">\n"
+                        + "                <destination>team-logs.nais-system:5170</destination>",
+                "<appender name=\"oppslagslogg-pilot-team-logs\" class=\"" + PilotTestAppender.class.getName() + "\">");
         productionConfig = replaceOnce(productionConfig, "<included>", "<configuration>");
         productionConfig = replaceOnce(productionConfig, "</included>", "</configuration>");
 
@@ -128,6 +167,7 @@ class LogbackConfigurationTest {
         JoranConfigurator configurator = new JoranConfigurator();
         configurator.setContext(context);
         context.reset();
+        context.putProperty("OPPSLAGSLOGG_PILOT_ENABLED", Boolean.toString(pilotEnabled));
         try (InputStream input = new ByteArrayInputStream(productionConfig.getBytes(StandardCharsets.UTF_8))) {
             configurator.doConfigure(input);
         }
@@ -149,10 +189,12 @@ class LogbackConfigurationTest {
 
     @SuppressWarnings("unchecked")
     private ListAppender<ILoggingEvent> listAppender(String name) {
-        Appender<ILoggingEvent> appender =
-                name.equals("consoleAppender")
-                        ? ((AppenderAttachable<ILoggingEvent>) stdoutAppender()).getAppender(name)
-                        : context.getLogger(name.equals("AuditLogger") ? "AuditLogger" : "TeamLog").getAppender(name);
+        Appender<ILoggingEvent> appender = switch (name) {
+            case "consoleAppender" -> ((AppenderAttachable<ILoggingEvent>) stdoutAppender()).getAppender(name);
+            case "AuditLogger" -> context.getLogger("AuditLogger").getAppender(name);
+            case "oppslagslogg-pilot-team-logs" -> context.getLogger("OppslagsloggPilot").getAppender(name);
+            default -> context.getLogger("TeamLog").getAppender(name);
+        };
         return (ListAppender<ILoggingEvent>) appender;
     }
 
@@ -161,17 +203,34 @@ class LogbackConfigurationTest {
     }
 
     private void log(Logger logger, Level level, Marker marker, String message) {
+        log(logger, level, marker, message, Map.of());
+    }
+
+    private void log(Logger logger, Level level, Marker marker, String message, Map<String, String> mdc) {
         assertTrue(logger.isEnabledFor(level));
         LoggingEvent event = new LoggingEvent();
         event.setLoggerName(logger.getName());
         event.setLevel(level);
         event.setMessage(message);
-        event.setMDCPropertyMap(Map.of());
+        event.setInstant(Instant.EPOCH);
+        event.setMDCPropertyMap(mdc);
         event.setLoggerContext(context);
         if (marker != null) {
             event.addMarker(marker);
         }
         logger.callAppenders(event);
+    }
+
+    public static class PilotTestAppender extends ListAppender<ILoggingEvent> {
+        private Encoder<ILoggingEvent> encoder;
+
+        public void setEncoder(Encoder<ILoggingEvent> encoder) {
+            this.encoder = encoder;
+        }
+
+        String encodedFirstEvent() {
+            return new String(encoder.encode(list.getFirst()), StandardCharsets.UTF_8);
+        }
     }
 
     private static String replaceSink(String xml, String name) {

@@ -16,7 +16,7 @@ object TilgangskontrollMock : TilgangskontrollInstance {
         block: () -> S,
     ): S = block()
 
-    override fun getDecision(): Decision = mockDecision
+    override fun getDecision(logPolicyReport: Boolean): Decision = mockDecision
 
     fun <S> withDecision(
         decision: Decision,

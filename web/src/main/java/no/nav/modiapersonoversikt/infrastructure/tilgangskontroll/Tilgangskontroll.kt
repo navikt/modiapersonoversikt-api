@@ -19,7 +19,7 @@ interface TilgangskontrollInstance : Tilgangskontroll {
         block: () -> S,
     ): S
 
-    fun getDecision(): Decision
+    fun getDecision(logPolicyReport: Boolean = true): Decision
 }
 private typealias NoAccessHandler = (String) -> java.lang.RuntimeException
 
@@ -60,7 +60,7 @@ private class Instance(
             }
         }
 
-    override fun getDecision(): Decision {
+    override fun getDecision(logPolicyReport: Boolean): Decision {
         val attributes =
             policies
                 .flatMap { it.attributes }
@@ -74,7 +74,9 @@ private class Instance(
                 ctx = ctx,
                 policy = policy,
             )
-        Logging.teamLog.info(Logging.TEAM_LOGS_MARKER, TjenestekallLogg.format("policy-report: ${getCallId()}", report))
+        if (logPolicyReport) {
+            Logging.teamLog.info(Logging.TEAM_LOGS_MARKER, TjenestekallLogg.format("policy-report: ${getCallId()}", report))
+        }
 
         return decision
     }

@@ -419,7 +419,7 @@ private object AllowAllTilgangskontroll : Tilgangskontroll {
                 block: () -> S,
             ): S = block()
 
-            override fun getDecision(): Decision = Decision.Permit()
+            override fun getDecision(logPolicyReport: Boolean): Decision = Decision.Permit()
 
             override fun check(policy: PolicyWithAttributes): TilgangskontrollInstance = this
         }

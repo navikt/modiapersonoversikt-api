@@ -118,6 +118,8 @@ spec:
       value: "false"
     - name: APP_ENVIRONMENT_NAME
       value: "q2"
+    - name: OPPSLAGSLOGG_PILOT_ENABLED
+      value: "true"
     - name: MS_GRAPH_URL
       value: "https://graph.microsoft.com/v1.0"
     - name: MS_GRAPH_SCOPE

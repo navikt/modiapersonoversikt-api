@@ -26,6 +26,31 @@
         </encoder>
     </appender>
 
+    <condition class="ch.qos.logback.core.boolex.PropertyEqualityCondition">
+        <key>OPPSLAGSLOGG_PILOT_ENABLED</key>
+        <value>true</value>
+    </condition>
+    <if>
+        <then>
+            <appender name="oppslagslogg-pilot-team-logs" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
+                <destination>team-logs.nais-system:5170</destination>
+                <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                    <customFields>
+                        {"google_cloud_project":"${GOOGLE_CLOUD_PROJECT}","nais_namespace_name":"${NAIS_NAMESPACE}","nais_pod_name":"${NAIS_POD_NAME}","nais_container_name":"${NAIS_APP_NAME}","logtype":"oppslagslogg-pilot"}
+                    </customFields>
+                    <includeContext>false</includeContext>
+                    <includeMdc>false</includeMdc>
+                </encoder>
+            </appender>
+            <logger name="OppslagsloggPilot" level="INFO" additivity="false">
+                <appender-ref ref="oppslagslogg-pilot-team-logs"/>
+            </logger>
+        </then>
+        <else>
+            <logger name="OppslagsloggPilot" level="OFF" additivity="false"/>
+        </else>
+    </if>
+
     <!-- Sporbarhetslog -->
     <appender name="AuditLogger" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
         <destination>audit.nais:6514</destination>
