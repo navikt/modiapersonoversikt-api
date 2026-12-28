@@ -71,7 +71,7 @@
         <dependency>
             <groupId>org.apache.cxf</groupId>
             <artifactId>cxf-rt-transports-http</artifactId>
-            <version>4.2.4</version>
+            <version>4.2.5</version>
         </dependency>
 
         <!-- Spring -->
@@ -192,7 +192,7 @@
         <dependency>
             <groupId>org.jetbrains.kotlinx</groupId>
             <artifactId>kotlinx-datetime-jvm</artifactId>
-            <version>0.8.0</version>
+            <version>0.9.1</version>
         </dependency>
         <dependency>
             <groupId>jakarta.xml.ws</groupId>
@@ -279,7 +279,7 @@
         <dependency>
             <groupId>io.ktor</groupId>
             <artifactId>ktor-client-mock-jvm</artifactId>
-            <version>3.6.1</version>
+            <version>3.6.3</version>
             <scope>test</scope>
         </dependency>
         <dependency>
